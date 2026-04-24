@@ -1,0 +1,2 @@
+
+CT_COUNCIL_REPORT_PROMPT = ""  
