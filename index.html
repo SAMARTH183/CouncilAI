@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CouncilAI CT</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0f14;--s:#131920;--b:#1e2730;--accent:#00c49a;--dim:#5a6a7a;--red:#f85149;--amber:#d29922;--green:#3fb950}
+html{font:13px/1.5 'IBM Plex Mono',monospace;background:var(--bg);color:#c9d1d9;min-height:100vh}
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&display=swap');
+a,button{cursor:pointer}
+
+nav{padding:12px 20px;border-bottom:1px solid var(--b);display:flex;align-items:center;gap:10px;position:sticky;top:0;background:var(--bg);z-index:9}
+nav strong{font-size:14px;color:#e6edf3}
+nav em{font-size:10px;color:var(--accent);font-style:normal;border:1px solid;padding:1px 7px;border-radius:3px}
+nav span{font-size:10px;color:var(--dim);margin-left:auto}
+
+main{max-width:900px;margin:32px auto;padding:0 20px 60px}
+
+/* FIX: drop zone is its own div, NOT a label wrapper */
+.drop{border:1px dashed var(--b);border-radius:6px;padding:48px 20px;text-align:center;cursor:pointer;transition:border-color .15s}
+.drop:hover,.drop.over{border-color:var(--accent)}
+.drop.bad{border-color:var(--red)}
+.drop p{color:var(--dim);margin-top:6px;font-size:11px}
+
+.btn{background:var(--accent);color:#000;font:700 12px/1 'IBM Plex Mono',monospace;border:0;padding:10px 28px;border-radius:4px;display:block;margin:12px auto 0;letter-spacing:.5px;transition:opacity .1s}
+.btn:disabled{opacity:.3;pointer-events:none}
+.btn:hover{opacity:.85}
+
+.notice{font-size:11px;padding:8px 12px;border-radius:4px;margin:12px 0;display:none}
+.notice.i{background:rgba(14,165,233,.1);border-left:2px solid #0ea5e9;color:#7dd3fc}
+.notice.e{background:rgba(248,81,73,.08);border-left:2px solid var(--red);color:#fca5a5}
+.notice.ok{background:rgba(63,185,80,.08);border-left:2px solid var(--green);color:#86efac}
+
+/* FIX: #out starts hidden via class, not inline style, so JS toggling is clean */
+#out{display:none;margin-top:24px}
+#out.visible{display:block}
+
+/* Loading overlay over the output section */
+#loading-overlay{display:none;position:fixed;inset:0;background:rgba(11,15,20,.7);z-index:50;align-items:center;justify-content:center;flex-direction:column;gap:14px}
+#loading-overlay.active{display:flex}
+.spinner{width:36px;height:36px;border:3px solid var(--b);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-txt{color:var(--accent);font-size:11px;letter-spacing:.5px}
+
+.flag{padding:14px 18px;border-radius:5px;margin-bottom:16px;display:flex;gap:12px;align-items:flex-start}
+.flag.ok{background:rgba(63,185,80,.07);border:1px solid rgba(63,185,80,.2)}
+.flag.warn{background:rgba(210,153,34,.07);border:1px solid rgba(210,153,34,.2)}
+.flag.crit{background:rgba(248,81,73,.07);border:1px solid rgba(248,81,73,.2)}
+.flag h2{font-size:15px;color:#e6edf3;font-weight:700}
+.flag p{font-size:11px;color:var(--dim);margin-top:3px}
+.flag-tags{margin-top:7px;display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:9px;font-weight:700;padding:2px 7px;border-radius:2px;border:1px solid currentColor;letter-spacing:.4px}
+.tag.ok{color:var(--green)}.tag.warn{color:var(--amber)}.tag.crit{color:var(--red)}
+
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+@media(max-width:600px){.row{grid-template-columns:1fr}}
+
+.box{background:var(--s);border:1px solid var(--b);border-radius:5px;padding:14px}
+.box-hd{font-size:9px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.9px;margin-bottom:10px}
+
+.agg{text-align:center;padding:4px 0 12px;font-size:34px;font-weight:700}
+.bar-row{display:flex;align-items:center;gap:8px;margin-bottom:7px;font-size:11px}
+.bar-row:last-child{margin:0}
+.bname{width:100px;color:var(--dim);font-size:10px;flex-shrink:0}
+.btrack{flex:1;height:5px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
+.bfill{height:100%;border-radius:2px;width:0;transition:width .8s ease}
+.bpct{width:40px;text-align:right;font-weight:700;flex-shrink:0}
+
+.viewer{background:#000;border-radius:0 0 4px 4px;height:210px;position:relative;overflow:hidden}
+.viewer canvas{position:absolute;inset:0;width:100%;height:100%}
+.view-hd{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--b)}
+.ovr-btn{font-size:10px;color:var(--accent);background:0;border:1px solid rgba(0,196,154,.3);padding:2px 8px;border-radius:3px;font-family:inherit}
+.ovr-btn:hover{background:rgba(0,196,154,.08)}
+
+.nrow{display:flex;align-items:center;gap:7px;padding:5px 7px;border-radius:3px;margin-bottom:4px;background:rgba(255,255,255,.02);font-size:11px}
+.nbadge{font-size:9px;font-weight:700;padding:1px 6px;border-radius:2px}
+.solid{background:rgba(248,81,73,.12);color:var(--red);border:1px solid rgba(248,81,73,.25)}
+.ggo{background:rgba(210,153,34,.1);color:var(--amber);border:1px solid rgba(210,153,34,.2)}
+
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.m{background:var(--b);border-radius:3px;padding:8px 10px}
+.m-lbl{font-size:9px;color:var(--dim);margin-bottom:2px}
+.m-val{font-size:15px;font-weight:700}
+.m-bar{height:2px;margin-top:5px;background:rgba(255,255,255,.06);border-radius:1px}
+.m-bar span{display:block;height:100%;border-radius:1px;transition:width 1s}
+
+.expl{background:var(--s);border:1px solid var(--b);border-radius:5px;padding:14px;margin-bottom:12px}
+.expl pre{font-size:11px;color:#8b949e;line-height:1.8;border-left:2px solid var(--accent);padding-left:12px;white-space:pre-wrap;max-height:320px;overflow:auto;font-family:inherit}
+
+.rpt{background:var(--s);border:1px solid var(--b);border-radius:5px;padding:14px}
+.rr{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:12px}
+.rr:last-child{border:0}
+.rl{color:var(--dim);font-size:11px}.rv{font-weight:600;text-align:right}
+.ub{font-size:10px;font-weight:700;padding:2px 8px;border-radius:2px}
+.u-hi{background:rgba(248,81,73,.12);color:var(--red)}.u-md{background:rgba(210,153,34,.1);color:var(--amber)}.u-lo{background:rgba(63,185,80,.08);color:var(--green)}
+.rec{display:flex;gap:7px;font-size:11px;color:#8b949e;margin-bottom:5px;align-items:flex-start}
+.rec::before{content:'›';color:var(--accent);flex-shrink:0;line-height:1.5}
+.disc{font-size:9px;color:#3d4d5c;margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.04);line-height:1.7}
+</style>
+</head>
+<body>
+<nav>
+  <strong>CouncilAI CT</strong>
+  <em>Lung-RADS 2022</em>
+  <span>⚕ decision-support only</span>
+</nav>
+
+<!-- FIX: Full-page loading overlay — no more blink -->
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <div class="loading-txt">Running 3-model council analysis…</div>
+</div>
+
+<main>
+  <!-- FIX: Hidden file input separate from drop zone; drop zone is a plain div -->
+  <input type="file" id="fi" accept=".dcm,.jpg,.jpeg,.png" style="display:none" onchange="pick(this)">
+
+  <div class="drop" id="dz"
+       onclick="document.getElementById('fi').click()"
+       ondragover="dv(event,1)" ondragleave="dv(event,0)" ondrop="dv(event,2)">
+    <div style="font-size:32px" id="ico">📤</div>
+    <div style="font-size:13px;color:#c9d1d9;margin-top:8px;font-weight:600" id="dtxt">Drop CT scan here — .dcm · .jpg · .png</div>
+    <p>3-model council · Lung-RADS 2022 · Fleischner 2017</p>
+  </div>
+
+  <button class="btn" id="abtn" type="button" disabled onclick="go()">Analyze Scan</button>
+  <div class="notice" id="notice"></div>
+
+  <div id="out">
+    <div class="flag" id="flag"><div style="font-size:24px" id="fico"></div><div><h2 id="ftitle"></h2><p id="fsub"></p><div class="flag-tags" id="ftags"></div></div></div>
+
+    <div class="row">
+      <div class="box">
+        <div class="box-hd">② confidence</div>
+        <div class="agg" id="agg">—</div>
+        <div style="font-size:9px;color:var(--dim);text-align:center;margin-bottom:10px">swin 40% · r-cnn 35% · effnet 25%</div>
+        <div class="bar-row"><span class="bname">Swin UNETR</span><div class="btrack"><div class="bfill" id="bs"></div></div><span class="bpct" id="ps">—</span></div>
+        <div class="bar-row"><span class="bname">Faster R-CNN</span><div class="btrack"><div class="bfill" id="br"></div></div><span class="bpct" id="pr">—</span></div>
+        <div class="bar-row"><span class="bname">EfficientNet-B7</span><div class="btrack"><div class="bfill" id="be"></div></div><span class="bpct" id="pe">—</span></div>
+      </div>
+      <div class="box" style="padding:0">
+        <div class="view-hd box-hd" style="margin:0">③ highlighted region <button class="ovr-btn" id="ovrbtn" onclick="tog()">show overlay</button></div>
+        <div class="viewer"><canvas id="cc"></canvas><canvas id="oc" style="opacity:0;transition:opacity .3s"></canvas></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="box"><div class="box-hd">nodule inventory</div><div id="nlist"></div></div>
+      <div class="box"><div class="box-hd">parenchymal</div><div class="mgrid" id="mgrid"></div></div>
+    </div>
+
+    <div class="expl"><div class="box-hd" style="margin-bottom:8px">④ clinical explanation</div><pre id="expl"></pre></div>
+
+    <div class="rpt">
+      <div class="box-hd" style="margin-bottom:10px">⑤ report
+        <!-- FIX: print button uses window.print explicitly to avoid global scope collision -->
+        <button onclick="window.print()" type="button" style="font:10px/1 'IBM Plex Mono',monospace;background:0;border:1px solid var(--b);color:var(--dim);padding:2px 8px;border-radius:3px;margin-left:auto;float:right">print</button>
+      </div>
+      <div id="rrows"></div>
+      <div id="recs" style="margin-top:10px"></div>
+      <div class="disc">Algorithmic decision-support · classical image processing · no AI weights · must be verified by licensed radiologist · Lung-RADS 2022 · Fleischner 2017 · USPSTF 2021</div>
+    </div>
+  </div>
+</main>
+<script>
+var file=null,on=false,_hm=null,_sv=null;
+var API=window.COUNCIL_API_URL||'http://127.0.0.1:8000';
+
+/* ── Drop zone ── */
+function dv(e,t){
+  e.preventDefault();e.stopPropagation();
+  var z=document.getElementById('dz');
+  if(t===1)z.classList.add('over');
+  else if(t===0)z.classList.remove('over');
+  else{z.classList.remove('over');var f=e.dataTransfer.files[0];if(f)sel(f);}
+}
+function pick(i){if(i.files[0])sel(i.files[0]);}
+function sel(f){
+  var x=(f.name.split('.').pop()||'').toLowerCase();
+  if(!['dcm','jpg','jpeg','png'].includes(x)){
+    note('e','unsupported type — use .dcm .jpg .jpeg .png');
+    document.getElementById('abtn').disabled=true;return;
+  }
+  file=f;
+  document.getElementById('ico').textContent=x==='dcm'?'🩻':x==='png'?'🖼':'📸';
+  document.getElementById('dtxt').textContent=f.name+' ('+(f.size/1024).toFixed(1)+' KB)';
+  document.getElementById('abtn').disabled=false;
+  note('i',x.toUpperCase()+' selected — click Analyze Scan');
+}
+
+/* ── FIX: Loading overlay helpers ── */
+function showLoading(){document.getElementById('loading-overlay').classList.add('active');}
+function hideLoading(){document.getElementById('loading-overlay').classList.remove('active');}
+
+/* ── FIX: Output visibility helpers — use class, not inline style ── */
+function showOut(){document.getElementById('out').classList.add('visible');}
+function hideOut(){document.getElementById('out').classList.remove('visible');}
+
+/* ── Analyze ── */
+function go(){
+  if(!file)return;
+  document.getElementById('abtn').disabled=true;
+  // FIX: show loading overlay instead of hiding output (prevents blink)
+  showLoading();
+  note('i','running analysis…');
+
+  var fd=new FormData();fd.append('file',file);
+  fetch(API+'/analyze/ct',{method:'POST',body:fd})
+    .then(r=>r.text().then(t=>{var d;try{d=JSON.parse(t);}catch(e){d={detail:t};}return{ok:r.ok,s:r.status,d};}))
+    .then(r=>{
+      hideLoading();
+      document.getElementById('abtn').disabled=false;
+      if(!r.ok){
+        var e=r.d.detail||r.d;
+        // FIX: hide old results on error so stale data doesn't stay visible
+        hideOut();
+        note('e','['+r.s+'] '+(typeof e==='string'?e:(e.reason||JSON.stringify(e))));
+        return;
+      }
+      try{
+        render(r.d);
+      }catch(err){
+        hideOut();
+        note('e','Render error: '+err.message);
+        console.error(err);
+      }
+    })
+    .catch(e=>{
+      hideLoading();
+      document.getElementById('abtn').disabled=false;
+      hideOut();
+      note('e',e.name==='TypeError'?'cannot reach backend — run: python main.py':'error: '+e.message);
+    });
+}
+
+/* ── Render results ── */
+function render(d){
+  var dg=d.diagnosis_result||{},cf=d.confidence_scores||{},hm=d.heatmap||{},rp=d.doctor_report||{},pt=d.patient_info||{};
+
+  /* 1. Populate all DOM before making #out visible — prevents partial-render flash */
+  var sv=dg.severity||'CLEAR',cc=sv==='CRITICAL'?'crit':sv==='WARNING'?'warn':'ok';
+  var fl=document.getElementById('flag');
+  fl.className='flag '+cc;
+  document.getElementById('fico').textContent=sv==='CRITICAL'?'🔴':sv==='WARNING'?'🟡':'✅';
+  document.getElementById('ftitle').textContent=dg.primary_finding||'—';
+  document.getElementById('fsub').textContent=dg.verdict||'';
+  var tg='';
+  if(dg.lung_rads)tg+='<span class="tag '+cc+'">'+dg.lung_rads+'</span>';
+  if(dg.fleischner_action)tg+='<span class="tag '+cc+'">'+dg.fleischner_action+'</span>';
+  document.getElementById('ftags').innerHTML=tg;
+
+  var ag=cf.weighted_aggregate||0,ac=sv==='CRITICAL'?'var(--red)':sv==='WARNING'?'var(--amber)':'var(--green)';
+  document.getElementById('agg').textContent=(ag*100).toFixed(1)+'%';
+  document.getElementById('agg').style.color=ac;
+  bar('bs','ps',cf.swin_unetr||0);
+  bar('br','pr',cf.faster_rcnn||0);
+  bar('be','pe',cf.efficientnet_b7||0);
+
+  /* Nodule list */
+  var ni=rp.section_nodule_inventory||{},ns=ni.nodules||[],nl=document.getElementById('nlist');
+  if(!ns.length){nl.innerHTML='<span style="color:var(--dim);font-size:10px">no nodules detected</span>';}
+  else{
+    var h='<div style="font-size:10px;color:var(--dim);margin-bottom:6px">'+(ni.total_detected||ns.length)+' detected</div>';
+    ns.forEach(function(n,i){
+      var sp=n.spiculation_index>0.35?'spiculated':n.spiculation_index>0.15?'irregular':'smooth';
+      h+='<div class="nrow"><span style="color:var(--dim)">'+(i+1)+'.</span><span class="nbadge '+(n.type==='solid'?'solid':'ggo')+'">'+(n.type||'').toUpperCase()+'</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis">'+n.detection_method+'</span><span style="color:var(--dim);font-size:10px">'+sp+'</span><span style="font-weight:700;min-width:32px;text-align:right">'+(n.confidence*100).toFixed(0)+'%</span></div>';
+    });
+    nl.innerHTML=h;
+  }
+
+  /* Parenchymal metrics */
+  var sp=rp.section_parenchymal||{},pm=[
+    {l:'Consolidation',v:sp.consolidation||0,t:[.35,.6]},
+    {l:'Pleural Effusion',v:sp.pleural_effusion||0,t:[.38,.65]},
+    {l:'GGO Index',v:sp.ggo_index||0,t:[.3,.6]},
+    {l:'Emphysema',v:sp.emphysema_index||0,t:[.3,.6]},
+    {l:'Tex. Entropy',v:Math.min((sp.texture_entropy||0)/7,1),t:[.35,.65]},
+    {l:'L/R Asymmetry',v:Math.min((sp.lr_asymmetry||0)/20,1),t:[.4,.7]},
+  ],mh='';
+  pm.forEach(function(m){
+    var c=m.v>m.t[1]?'var(--red)':m.v>m.t[0]?'var(--amber)':'var(--green)';
+    mh+='<div class="m"><div class="m-lbl">'+m.l+'</div><div class="m-val" style="color:'+c+'">'+(m.v*100).toFixed(1)+'%</div><div class="m-bar"><span style="width:'+(m.v*100).toFixed(1)+'%;background:'+c+'"></span></div></div>';
+  });
+  document.getElementById('mgrid').innerHTML=mh;
+  document.getElementById('expl').textContent=d.clinical_report||'—';
+
+  /* Report rows */
+  var rc=rp.section_confidence||{},rd=rp.section_diagnosis||{},rr=rp.section_recommendations||{},ug=rr.urgency||'ROUTINE';
+  var uc=ug==='IMMEDIATE'?'u-hi':ug==='ELEVATED'?'u-md':'u-lo';
+  var rows=[['report id',rp.report_id||'—'],['patient',((rp.patient||{}).patient_id||pt.patient_id||'PT-UNKNOWN')],
+    ['date',pt.scan_date||'—'],['input',(d.validation&&d.validation.input_type)||'CT'],
+    ['finding',dg.primary_finding||'—'],['lung-rads',rd.lung_rads||dg.lung_rads||'—'],
+    ['confidence',(rc.confidence_pct||(ag*100).toFixed(1))+'%'],
+    ['urgency','<span class="ub '+uc+'">'+ug+'</span>'],
+    ['action',rd.fleischner_action||dg.fleischner_action||'—']],rh='';
+  rows.forEach(function(r){rh+='<div class="rr"><span class="rl">'+r[0]+'</span><span class="rv">'+r[1]+'</span></div>';});
+  document.getElementById('rrows').innerHTML=rh;
+
+  var ah='';
+  if((rr.actions||[]).length)ah='<div style="font-size:9px;color:var(--dim);margin-bottom:7px;text-transform:uppercase;letter-spacing:.5px">recommendations</div>';
+  (rr.actions||[]).forEach(function(a){ah+='<div class="rec">'+a+'</div>';});
+  document.getElementById('recs').innerHTML=ah;
+
+  /* 2. FIX: Show output AFTER all DOM is populated — no flash/blink */
+  showOut();
+  note('ok','done — '+(dg.lung_rads||dg.verdict||'analysis complete'));
+
+  /* 3. FIX: Draw canvases AFTER #out is visible so offsetWidth/Height are correct */
+  _hm=hm;_sv=sv;on=false;updOvr();
+  requestAnimationFrame(function(){
+    if(d.ct_slice_base64){
+      drawImg('cc',d.ct_slice_base64,function(){drawOvr(hm,sv);});
+    }else{
+      drawOvr(hm,sv);
+    }
+  });
+}
+
+/* ── Canvas helpers ── */
+function bar(bi,pi,v){
+  var c=v>.78?'var(--red)':v>.58?'var(--amber)':'var(--green)';
+  document.getElementById(bi).style.cssText='width:'+(v*100)+'%;background:'+c;
+  var p=document.getElementById(pi);p.textContent=(v*100).toFixed(1)+'%';p.style.color=c;
+}
+function drawImg(id,src,cb){
+  var c=document.getElementById(id);
+  // FIX: use offsetParent dimensions now that #out is visible
+  var viewer=c.parentElement;
+  c.width=viewer.offsetWidth||300;c.height=viewer.offsetHeight||210;
+  var i=new Image();
+  i.onload=function(){c.getContext('2d').drawImage(i,0,0,c.width,c.height);if(cb)cb();};
+  i.onerror=function(){console.warn('CT slice image failed to load');if(cb)cb();};
+  i.src=src;
+}
+function drawOvr(hm,sv){
+  var c=document.getElementById('oc'),b=document.getElementById('cc');
+  c.width=b.width||300;c.height=b.height||210;
+  var ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);
+  var sx=c.width/224,sy=c.height/224,col=sv==='CRITICAL'?'#f85149':sv==='WARNING'?'#d29922':'#3fb950';
+  if(hm.heatmap_base64&&hm.heatmap_base64.length>50){
+    var hi=new Image();
+    hi.onload=function(){ctx.globalAlpha=.6;ctx.drawImage(hi,0,0,c.width,c.height);ctx.globalAlpha=1;ann(ctx,hm,col,sx,sy);};
+    hi.onerror=function(){ann(ctx,hm,col,sx,sy);};
+    hi.src=hm.heatmap_base64;
+  }else{
+    ann(ctx,hm,col,sx,sy);
+  }
+}
+function ann(ctx,hm,col,sx,sy){
+  (hm.bounding_boxes||[]).forEach(function(b){
+    ctx.strokeStyle=col;ctx.lineWidth=2;ctx.setLineDash([5,3]);
+    ctx.strokeRect(b.x1*sx,b.y1*sy,(b.x2-b.x1)*sx,(b.y2-b.y1)*sy);ctx.setLineDash([]);
+    if(b.confidence){var l=(b.confidence*100).toFixed(0)+'%',w=ctx.measureText(l).width;ctx.font='bold 9px monospace';ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(b.x1*sx,b.y1*sy-15,w+6,13);ctx.fillStyle=col;ctx.fillText(l,b.x1*sx+3,b.y1*sy-4);}
+  });
+  (hm.hotspots||[]).forEach(function(s){
+    if(s.intensity<.12)return;
+    ctx.beginPath();ctx.arc(s.cx*sx,s.cy*sy,s.radius*Math.min(sx,sy),0,6.28);
+    ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
+    ctx.beginPath();ctx.arc(s.cx*sx,s.cy*sy,2.5,0,6.28);ctx.fillStyle=col;ctx.fill();
+  });
+}
+function tog(){on=!on;document.getElementById('oc').style.opacity=on?1:0;updOvr();}
+function updOvr(){document.getElementById('ovrbtn').textContent=on?'hide overlay':'show overlay';}
+function note(t,tx){var e=document.getElementById('notice');e.className='notice '+t;e.textContent=tx;e.style.display='block';}
+</script>
+</body>
+</html>

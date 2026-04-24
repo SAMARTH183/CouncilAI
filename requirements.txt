@@ -1,0 +1,8 @@
+# CouncilAI CT Module — runtime dependencies (no FastAPI / no uvicorn)
+pydicom
+pylibjpeg
+pylibjpeg-libjpeg
+opencv-python
+numpy
+Pillow
+scikit-image

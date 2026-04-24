@@ -1,0 +1,7 @@
+# Python
+__pycache__/
+*.pyc
+
+# Temporary outputs
+sample_inputs/temp/
+generated_outputs/reports/
